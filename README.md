@@ -15,6 +15,43 @@
 - 支持指定网卡 / 源 IP / MAC，便于多网卡或双 WAN 环境
 - `--debug` 模式打印完整的登录后状态信息
 
+## 快捷登录 (免安装)
+
+直接将下列命令粘贴到命令行。
+
+```bash
+ACCOUNT='你的一卡通号'; PASSWORD='你的校园网密码'
+STATUS=$(curl -s "https://w.seu.edu.cn/drcom/chkstatus?callback=dr1002")
+RESULT=$(echo "$STATUS" | grep -oP '"result":\K[0-9]+' | head -1)
+
+if [ "$RESULT" = "1" ]; then
+  echo "✅ 账号已在线，无需重复登录"
+  echo "$STATUS" | grep -oP '"(v4ip|ss1)":"\K[^"]*' | paste - -
+else
+  IP=$(echo "$STATUS" | grep -oP '"v4ip":"\K[^"]*' | head -1)
+  MAC=$(echo "$STATUS" | grep -oP '"ss1":"\K[^"]*' | head -1 | tr '[:lower:]' '[:upper:]' | tr -d ':')
+  # AC 地址/名称在 chkstatus 中未必存在，优先从登录跳转或默认值取
+  ACIP=$(echo "$STATUS" | grep -oP '"acip":"\K[^"]*' | head -1)
+  ACNAME=$(echo "$STATUS" | grep -oP '"acname":"\K[^"]*' | head -1)
+  ACIP=${ACIP:-10.80.175.1}
+  ACNAME=${ACNAME:-Huawei}
+
+  echo "IP=$IP MAC=$MAC ACIP=$ACIP ACNAME=$ACNAME"
+
+  RESP=$(curl -s -X POST "http://w.seu.edu.cn:801/eportal/?c=ACSetting&a=Login" \
+    --data-urlencode "DDDDD=$ACCOUNT" \
+    --data-urlencode "upass=$PASSWORD" \
+    --data-urlencode "wlan_user_ip=$IP" \
+    --data-urlencode "wlan_user_mac=$MAC" \
+    --data-urlencode "wlan_ac_ip=$ACIP" \
+    --data-urlencode "wlan_ac_name=$ACNAME" \
+    --data-urlencode "jsVersion=3.0" \
+    --data-urlencode "v=1.0")
+  echo "$RESP" | grep -qE "Dr\.COMWebLoginID_3\.htm|Login succeed" \
+    && echo "✅ 登录成功" || { echo "❌ 登录失败"; echo "$RESP"; }
+fi
+```
+
 ## 安装
 
 ```bash
